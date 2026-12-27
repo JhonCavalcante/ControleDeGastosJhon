@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controle de Gastos</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <!-- TELA DE LOGIN -->
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-lg p-6 border border-slate-200">
+      <h1 class="text-xl font-bold text-slate-900 text-center mb-1">Controle de Gastos</h1>
+      <p class="text-sm text-slate-500 text-center mb-6">Entre com seu usuário e senha</p>
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Usuário</label>
+          <input id="loginUser" type="text" required class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Senha</label>
+          <input id="loginPass" type="password" required class="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <p id="loginError" class="text-sm text-red-600 hidden"></p>
+        <button id="btnLogin" type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg transition">
+          Entrar
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- APLICAÇÃO PRINCIPAL -->
+  <div id="appScreen" class="hidden max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-bold text-slate-900">Controle de Gastos</h1>
+        <p class="text-sm text-slate-500">Sincronizado com o Google Sheets</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="carregarDados()" class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg hover:bg-slate-50">Atualizar</button>
+        <button onclick="sair()" class="px-3 py-2 text-sm bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-100">Sair</button>
+      </div>
+    </header>
+
+    <!-- FILTRO DE MÊS -->
+    <section class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <label for="filtroMes" class="text-sm font-semibold text-slate-700">Filtrar por mês:</label>
+        <input id="filtroMes" type="month" onchange="renderTudo()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div class="flex gap-2">
+        <button type="button" onclick="mesAtual()" class="px-3 py-1.5 text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg hover:bg-indigo-100">Mês atual</button>
+        <button type="button" onclick="verTodosMeses()" class="px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-200">Todos os meses</button>
+      </div>
+    </section>
+
+    <!-- RESUMO GERAL -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs uppercase text-slate-500 font-semibold">Total Gasto <span id="labelPeriodo" class="text-indigo-600"></span></p>
+        <p id="totalValor" class="text-2xl font-bold text-indigo-600 mt-1">R$ 0,00</p>
+      </div>
+      <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+        <p class="text-xs uppercase text-slate-500 font-semibold">Quantidade de Lançamentos</p>
+        <p id="totalQtd" class="text-2xl font-bold text-slate-800 mt-1">0</p>
+      </div>
+    </div>
+
+    <!-- CARDS POR TIPO DE PAGAMENTO -->
+    <section>
+      <h2 class="text-xs uppercase font-semibold text-slate-500 mb-2">Total por Tipo de Pagamento</h2>
+      <div id="cardsTipos" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+    </section>
+
+    <!-- FORMULÁRIO -->
+    <section class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+      <h2 class="font-semibold text-lg mb-4">Novo Lançamento</h2>
+      <form id="gastoForm" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Data</label>
+          <input id="data" type="date" required class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Valor (R$)</label>
+          <input id="valor" type="number" step="0.01" min="0.01" required placeholder="0,00" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Tipo de Pagamento</label>
+          <div class="flex gap-2">
+            <select id="tipo" required class="flex-1 rounded-lg border border-slate-300 px-3 py-2"></select>
+            <button type="button" onclick="adicionarTipo()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg text-sm font-medium">+ Novo</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Local</label>
+          <input id="local" type="text" required placeholder="Ex: Mercado, Posto..." class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+        </div>
+        <div class="sm:col-span-2">
+          <button id="btnSalvar" type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-lg transition">
+            Salvar na Planilha
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- LISTA -->
+    <section class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm overflow-x-auto">
+      <h2 class="font-semibold text-lg mb-4">Histórico de Gastos</h2>
+      <table class="w-full text-sm text-left">
+        <thead class="text-xs uppercase text-slate-500 border-b">
+          <tr>
+            <th class="py-2 pr-4">Data</th>
+            <th class="py-2 pr-4">Local</th>
+            <th class="py-2 pr-4">Tipo</th>
+            <th class="py-2 pr-4 text-right">Valor</th>
+            <th class="py-2 text-right">Ação</th>
+          </tr>
+        </thead>
+        <tbody id="tabelaBody" class="divide-y divide-slate-100"></tbody>
+      </table>
+      <p id="semRegistros" class="text-center text-sm text-slate-400 py-6 hidden">Nenhum gasto encontrado para este período.</p>
+    </section>
+  </div>
+
+  <script>
+    // COLE AQUI A URL DA SUA IMPLANTAÇÃO DO GOOGLE APPS SCRIPT
+    const API_URL = 'COLE_SUA_URL_AQUI';
+
+    let credenciais = null;
+    let gastos = [];
+    let tipos = ['Débito', 'Pix', 'Crédito'];
+
+    const hoje = new Date();
+    document.getElementById('data').valueAsDate = hoje;
+    const mesPadrao = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+    document.getElementById('filtroMes').value = mesPadrao;
+
+    // Tenta restaurar sessão salva
+    const saved = sessionStorage.getItem('cg_auth');
+    if (saved) {
+      credenciais = JSON.parse(saved);
+      entrarNoApp();
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const user = document.getElementById('loginUser').value.trim();
+      const pass = document.getElementById('loginPass').value.trim();
+      const errEl = document.getElementById('loginError');
+      const btn = document.getElementById('btnLogin');
+
+      errEl.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Validando...';
+
+      try {
+        const res = await fetch(`${API_URL}?action=listar&user=${encodeURIComponent(user)}&pass=${encodeURIComponent(pass)}`);
+        const data = await res.json();
+        if (data.ok) {
+          credenciais = { user, pass };
+          sessionStorage.setItem('cg_auth', JSON.stringify(credenciais));
+          gastos = data.gastos || [];
+          tipos = data.tipos && data.tipos.length ? data.tipos : ['Débito', 'Pix', 'Crédito'];
+          mostrarApp();
+        } else {
+          errEl.textContent = data.erro || 'Usuário ou senha inválidos.';
+          errEl.classList.remove('hidden');
+        }
+      } catch (err) {
+        errEl.textContent = 'Erro ao conectar na planilha. Verifique a URL da API.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Entrar';
+      }
+    });
+
+    async function entrarNoApp() {
+      mostrarApp();
+      await carregarDados();
+    }
+
+    function mostrarApp() {
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('appScreen').classList.remove('hidden');
+      renderTipos();
+      renderTudo();
+    }
+
+    function sair() {
+      sessionStorage.removeItem('cg_auth');
+      credenciais = null;
+      document.getElementById('appScreen').classList.add('hidden');
+      document.getElementById('loginScreen').classList.remove('hidden');
+    }
+
+    function mesAtual() {
+      document.getElementById('filtroMes').value = mesPadrao;
+      renderTudo();
+    }
+
+    function verTodosMeses() {
+      document.getElementById('filtroMes').value = '';
+      renderTudo();
+    }
+
+    function formatarMoeda(valor) {
+      return `R$ ${Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    async function carregarDados() {
+      const res = await fetch(`${API_URL}?action=listar&user=${encodeURIComponent(credenciais.user)}&pass=${encodeURIComponent(credenciais.pass)}`);
+      const data = await res.json();
+      if (data.ok) {
+        gastos = data.gastos || [];
+        tipos = data.tipos && data.tipos.length ? data.tipos : ['Débito', 'Pix', 'Crédito'];
+        renderTipos();
+        renderTudo();
+      }
+    }
+
+    function renderTipos() {
+      const sel = document.getElementById('tipo');
+      const valorAtual = sel.value;
+      sel.innerHTML = tipos.map(t => `<option value="${t}">${t}</option>`).join('');
+      if (tipos.includes(valorAtual)) sel.value = valorAtual;
+    }
+
+    function renderTudo() {
+      const mesSelecionado = document.getElementById('filtroMes').value; // formato "YYYY-MM" ou ""
+      const labelPeriodo = document.getElementById('labelPeriodo');
+
+      if (mesSelecionado) {
+        const [ano, mes] = mesSelecionado.split('-');
+        labelPeriodo.textContent = `(${mes}/${ano})`;
+      } else {
+        labelPeriodo.textContent = '(Todos)';
+      }
+
+      const gastosFiltrados = mesSelecionado
+        ? gastos.filter(g => g.data && g.data.startsWith(mesSelecionado))
+        : gastos;
+
+      // Calcula total geral e por tipo
+      let total = 0;
+      const totaisPorTipo = {};
+      tipos.forEach(t => totaisPorTipo[t] = 0);
+
+      gastosFiltrados.forEach(g => {
+        const val = Number(g.valor) || 0;
+        total += val;
+        if (totaisPorTipo[g.tipo] === undefined) {
+          totaisPorTipo[g.tipo] = 0;
+        }
+        totaisPorTipo[g.tipo] += val;
+      });
+
+      // Atualiza resumo geral
+      document.getElementById('totalValor').textContent = formatarMoeda(total);
+      document.getElementById('totalQtd').textContent = gastosFiltrados.length;
+
+      // Atualiza cards por tipo
+      const cardsEl = document.getElementById('cardsTipos');
+      cardsEl.innerHTML = Object.entries(totaisPorTipo).map(([nome, soma]) => `
+        <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm">
+          <p class="text-xs font-medium text-slate-500 truncate">${nome}</p>
+          <p class="text-lg font-bold text-slate-800 mt-1">${formatarMoeda(soma)}</p>
+        </div>
+      `).join('');
+
+      // Atualiza tabela
+      const tbody = document.getElementById('tabelaBody');
+      const semReg = document.getElementById('semRegistros');
+
+      if (gastosFiltrados.length === 0) {
+        tbody.innerHTML = '';
+        semReg.classList.remove('hidden');
+      } else {
+        semReg.classList.add('hidden');
+        tbody.innerHTML = gastosFiltrados.map(g => {
+          const dataBr = g.data ? g.data.split('-').reverse().join('/') : '';
+          return `
+            <tr>
+              <td class="py-2 pr-4 whitespace-nowrap">${dataBr}</td>
+              <td class="py-2 pr-4">${g.local}</td>
+              <td class="py-2 pr-4"><span class="px-2 py-0.5 bg-slate-100 rounded-full text-xs">${g.tipo}</span></td>
+              <td class="py-2 pr-4 text-right font-medium">${formatarMoeda(g.valor)}</td>
+              <td class="py-2 text-right">
+                <button onclick="excluirGasto('${g.id}')" class="text-red-500 hover:underline text-xs">Excluir</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    document.getElementById('gastoForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnSalvar');
+      btn.disabled = true;
+      btn.textContent = 'Salvando...';
+
+      const payload = {
+        action: 'addGasto',
+        ...credenciais,
+        data: document.getElementById('data').value,
+        valor: document.getElementById('valor').value,
+        tipo: document.getElementById('tipo').value,
+        local: document.getElementById('local').value.trim()
+      };
+
+      await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+
+      document.getElementById('valor').value = '';
+      document.getElementById('local').value = '';
+      await carregarDados();
+      btn.disabled = false;
+      btn.textContent = 'Salvar na Planilha';
+    });
+
+    async function adicionarTipo() {
+      const nome = prompt('Digite o nome do novo tipo de pagamento (ex: Dinheiro, Boleto):');
+      if (!nome || !nome.trim()) return;
+      await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'addTipo', ...credenciais, nome: nome.trim() })
+      });
+      await carregarDados();
+    }
+
+    async function excluirGasto(id) {
+      if (!confirm('Deseja excluir este lançamento da planilha?')) return;
+      await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'deleteGasto', ...credenciais, id })
+      });
+      await carregarDados();
+    }
+  </script>
+</body>
+</html>

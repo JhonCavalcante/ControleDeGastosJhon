@@ -32,7 +32,7 @@
 
   <!-- APLICAÇÃO PRINCIPAL -->
   <div id="appScreen" class="hidden max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
-    <header class="flex items-center justify-between">
+    <header class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-bold text-slate-900">Controle de Gastos</h1>
         <p class="text-sm text-slate-500">Sincronizado com o Google Sheets</p>
@@ -43,10 +43,22 @@
       </div>
     </header>
 
-    <!-- RESUMO -->
+    <!-- FILTRO DE MÊS -->
+    <section class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <label for="filtroMes" class="text-sm font-semibold text-slate-700">Filtrar por mês:</label>
+        <input id="filtroMes" type="month" onchange="renderTudo()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div class="flex gap-2">
+        <button type="button" onclick="mesAtual()" class="px-3 py-1.5 text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-lg hover:bg-indigo-100">Mês atual</button>
+        <button type="button" onclick="verTodosMeses()" class="px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-200">Todos os meses</button>
+      </div>
+    </section>
+
+    <!-- RESUMO GERAL -->
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-        <p class="text-xs uppercase text-slate-500 font-semibold">Total Gasto</p>
+        <p class="text-xs uppercase text-slate-500 font-semibold">Total Gasto <span id="labelPeriodo" class="text-indigo-600"></span></p>
         <p id="totalValor" class="text-2xl font-bold text-indigo-600 mt-1">R$ 0,00</p>
       </div>
       <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
@@ -54,6 +66,12 @@
         <p id="totalQtd" class="text-2xl font-bold text-slate-800 mt-1">0</p>
       </div>
     </div>
+
+    <!-- CARDS POR TIPO DE PAGAMENTO -->
+    <section>
+      <h2 class="text-xs uppercase font-semibold text-slate-500 mb-2">Total por Tipo de Pagamento</h2>
+      <div id="cardsTipos" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+    </section>
 
     <!-- FORMULÁRIO -->
     <section class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
@@ -101,18 +119,22 @@
         </thead>
         <tbody id="tabelaBody" class="divide-y divide-slate-100"></tbody>
       </table>
+      <p id="semRegistros" class="text-center text-sm text-slate-400 py-6 hidden">Nenhum gasto encontrado para este período.</p>
     </section>
   </div>
 
   <script>
     // COLE AQUI A URL DA SUA IMPLANTAÇÃO DO GOOGLE APPS SCRIPT
-    const API_URL = 'https://script.google.com/macros/s/AKfycbwIWBoiK-0wmRX4dnk_J6hQyMuktItmqJfeQS8r3fSZ1_K4RwFfhD7KZbTL9_gmuFD6/exec';
+    const API_URL = 'COLE_SUA_URL_AQUI';
 
     let credenciais = null;
     let gastos = [];
     let tipos = ['Débito', 'Pix', 'Crédito'];
 
-    document.getElementById('data').valueAsDate = new Date();
+    const hoje = new Date();
+    document.getElementById('data').valueAsDate = hoje;
+    const mesPadrao = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+    document.getElementById('filtroMes').value = mesPadrao;
 
     // Tenta restaurar sessão salva
     const saved = sessionStorage.getItem('cg_auth');
@@ -163,7 +185,7 @@
       document.getElementById('loginScreen').classList.add('hidden');
       document.getElementById('appScreen').classList.remove('hidden');
       renderTipos();
-      renderGastos();
+      renderTudo();
     }
 
     function sair() {
@@ -173,6 +195,20 @@
       document.getElementById('loginScreen').classList.remove('hidden');
     }
 
+    function mesAtual() {
+      document.getElementById('filtroMes').value = mesPadrao;
+      renderTudo();
+    }
+
+    function verTodosMeses() {
+      document.getElementById('filtroMes').value = '';
+      renderTudo();
+    }
+
+    function formatarMoeda(valor) {
+      return `R$ ${Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
     async function carregarDados() {
       const res = await fetch(`${API_URL}?action=listar&user=${encodeURIComponent(credenciais.user)}&pass=${encodeURIComponent(credenciais.pass)}`);
       const data = await res.json();
@@ -180,36 +216,83 @@
         gastos = data.gastos || [];
         tipos = data.tipos && data.tipos.length ? data.tipos : ['Débito', 'Pix', 'Crédito'];
         renderTipos();
-        renderGastos();
+        renderTudo();
       }
     }
 
     function renderTipos() {
       const sel = document.getElementById('tipo');
+      const valorAtual = sel.value;
       sel.innerHTML = tipos.map(t => `<option value="${t}">${t}</option>`).join('');
+      if (tipos.includes(valorAtual)) sel.value = valorAtual;
     }
 
-    function renderGastos() {
-      const tbody = document.getElementById('tabelaBody');
-      let total = 0;
-      tbody.innerHTML = gastos.map(g => {
-        total += Number(g.valor);
-        const dataBr = g.data ? g.data.split('-').reverse().join('/') : '';
-        return `
-          <tr>
-            <td class="py-2 pr-4 whitespace-nowrap">${dataBr}</td>
-            <td class="py-2 pr-4">${g.local}</td>
-            <td class="py-2 pr-4"><span class="px-2 py-0.5 bg-slate-100 rounded-full text-xs">${g.tipo}</span></td>
-            <td class="py-2 pr-4 text-right font-medium">R$ ${Number(g.valor).toFixed(2).replace('.', ',')}</td>
-            <td class="py-2 text-right">
-              <button onclick="excluirGasto('${g.id}')" class="text-red-500 hover:underline text-xs">Excluir</button>
-            </td>
-          </tr>
-        `;
-      }).join('');
+    function renderTudo() {
+      const mesSelecionado = document.getElementById('filtroMes').value; // formato "YYYY-MM" ou ""
+      const labelPeriodo = document.getElementById('labelPeriodo');
 
-      document.getElementById('totalValor').textContent = `R$ ${total.toFixed(2).replace('.', ',')}`;
-      document.getElementById('totalQtd').textContent = gastos.length;
+      if (mesSelecionado) {
+        const [ano, mes] = mesSelecionado.split('-');
+        labelPeriodo.textContent = `(${mes}/${ano})`;
+      } else {
+        labelPeriodo.textContent = '(Todos)';
+      }
+
+      const gastosFiltrados = mesSelecionado
+        ? gastos.filter(g => g.data && g.data.startsWith(mesSelecionado))
+        : gastos;
+
+      // Calcula total geral e por tipo
+      let total = 0;
+      const totaisPorTipo = {};
+      tipos.forEach(t => totaisPorTipo[t] = 0);
+
+      gastosFiltrados.forEach(g => {
+        const val = Number(g.valor) || 0;
+        total += val;
+        if (totaisPorTipo[g.tipo] === undefined) {
+          totaisPorTipo[g.tipo] = 0;
+        }
+        totaisPorTipo[g.tipo] += val;
+      });
+
+      // Atualiza resumo geral
+      document.getElementById('totalValor').textContent = formatarMoeda(total);
+      document.getElementById('totalQtd').textContent = gastosFiltrados.length;
+
+      // Atualiza cards por tipo
+      const cardsEl = document.getElementById('cardsTipos');
+      cardsEl.innerHTML = Object.entries(totaisPorTipo).map(([nome, soma]) => `
+        <div class="bg-white rounded-xl p-3.5 border border-slate-200 shadow-sm">
+          <p class="text-xs font-medium text-slate-500 truncate">${nome}</p>
+          <p class="text-lg font-bold text-slate-800 mt-1">${formatarMoeda(soma)}</p>
+        </div>
+      `).join('');
+
+      // Atualiza tabela
+      const tbody = document.getElementById('tabelaBody');
+      const semReg = document.getElementById('semRegistros');
+
+      if (gastosFiltrados.length === 0) {
+        tbody.innerHTML = '';
+        semReg.classList.remove('hidden');
+      } else {
+        semReg.classList.add('hidden');
+        tbody.innerHTML = gastosFiltrados.map(g => {
+          const dataBr = g.data ? g.data.split('-').reverse().join('/') : '';
+          return `
+            <tr>
+              <td class="py-2 pr-4 whitespace-nowrap">${dataBr}</td>
+              <td class="py-2 pr-4">${g.local}</td>
+              <td class="py-2 pr-4"><span class="px-2 py-0.5 bg-slate-100 rounded-full text-xs">${g.tipo}</span></td>
+              <td class="py-2 pr-4 text-right font-medium">${formatarMoeda(g.valor)}</td>
+              <td class="py-2 text-right">
+                <button onclick="excluirGasto('${g.id}')" class="text-red-500 hover:underline text-xs">Excluir</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
     }
 
     document.getElementById('gastoForm').addEventListener('submit', async (e) => {

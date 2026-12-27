@@ -110,7 +110,7 @@
       <table class="w-full text-sm text-left">
         <thead class="text-xs uppercase text-slate-500 border-b">
           <tr>
-            <th class="py-2 pr-4">Data</th>
+            <th class="py-2 pr-4">Data / Hora</th>
             <th class="py-2 pr-4">Local</th>
             <th class="py-2 pr-4">Tipo</th>
             <th class="py-2 pr-4 text-right">Valor</th>
@@ -125,15 +125,17 @@
 
   <script>
     // COLE AQUI A URL DA SUA IMPLANTAÇÃO DO GOOGLE APPS SCRIPT
-    const API_URL = 'https://script.google.com/macros/s/AKfycbwIWBoiK-0wmRX4dnk_J6hQyMuktItmqJfeQS8r3fSZ1_K4RwFfhD7KZbTL9_gmuFD6/exec';
+    //const API_URL = 'COLE_SUA_URL_AQUI';
+	const API_URL = 'https://script.google.com/macros/s/AKfycbwIWBoiK-0wmRX4dnk_J6hQyMuktItmqJfeQS8r3fSZ1_K4RwFfhD7KZbTL9_gmuFD6/exec';
 
     let credenciais = null;
     let gastos = [];
     let tipos = ['Débito', 'Pix', 'Crédito'];
 
     const hoje = new Date();
-    document.getElementById('data').valueAsDate = hoje;
-    const mesPadrao = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+    const hojeIso = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(hoje);
+    document.getElementById('data').value = hojeIso;
+    const mesPadrao = hojeIso.slice(0, 7);
     document.getElementById('filtroMes').value = mesPadrao;
 
     // Tenta restaurar sessão salva
@@ -209,6 +211,51 @@
       return `R$ ${Number(valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     }
 
+    function parseDataSegura(valor) {
+      if (!valor) return null;
+      const str = String(valor).trim();
+
+      // Formato DD/MM/YYYY ou DD/MM/YYYY HH:mm
+      const brMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[T\s](\d{2}):(\d{2}))?/);
+      if (brMatch) {
+        const [, dia, mes, ano, hora = '00', min = '00'] = brMatch;
+        return new Date(Number(ano), Number(mes) - 1, Number(dia), Number(hora), Number(min));
+      }
+
+      // Formato YYYY-MM-DD (sem hora -> evita bug de -3h virar dia anterior)
+      const isoDateOnly = str.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (isoDateOnly) {
+        const [, ano, mes, dia] = isoDateOnly;
+        return new Date(Number(ano), Number(mes) - 1, Number(dia), 0, 0);
+      }
+
+      // Formato YYYY-MM-DD HH:mm
+      const isoSpace = str.match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})/);
+      if (isoSpace) {
+        const [, ano, mes, dia, hora, min] = isoSpace;
+        return new Date(Number(ano), Number(mes) - 1, Number(dia), Number(hora), Number(min));
+      }
+
+      // ISO completo (ex: 2026-12-27T03:00:00.000Z) ou Date
+      const dt = new Date(str);
+      return Number.isNaN(dt.getTime()) ? null : dt;
+    }
+
+    function formatarDataHora(valor) {
+      const dt = parseDataSegura(valor);
+      if (!dt) return String(valor || '');
+
+      return new Intl.DateTimeFormat('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).format(dt).replace(',', '');
+    }
+
     async function carregarDados() {
       const res = await fetch(`${API_URL}?action=listar&user=${encodeURIComponent(credenciais.user)}&pass=${encodeURIComponent(credenciais.pass)}`);
       const data = await res.json();
@@ -228,7 +275,7 @@
     }
 
     function renderTudo() {
-      const mesSelecionado = document.getElementById('filtroMes').value; // formato "YYYY-MM" ou ""
+      const mesSelecionado = document.getElementById('filtroMes').value;
       const labelPeriodo = document.getElementById('labelPeriodo');
 
       if (mesSelecionado) {
@@ -239,7 +286,16 @@
       }
 
       const gastosFiltrados = mesSelecionado
-        ? gastos.filter(g => g.data && g.data.startsWith(mesSelecionado))
+        ? gastos.filter(g => {
+            const dt = parseDataSegura(g.data);
+            if (!dt) return false;
+            const chave = new Intl.DateTimeFormat('sv-SE', {
+              timeZone: 'America/Sao_Paulo',
+              year: 'numeric',
+              month: '2-digit'
+            }).format(dt);
+            return chave === mesSelecionado;
+          })
         : gastos;
 
       // Calcula total geral e por tipo
@@ -278,20 +334,17 @@
         semReg.classList.remove('hidden');
       } else {
         semReg.classList.add('hidden');
-        tbody.innerHTML = gastosFiltrados.map(g => {
-          const dataBr = g.data ? g.data.split('-').reverse().join('/') : '';
-          return `
-            <tr>
-              <td class="py-2 pr-4 whitespace-nowrap">${dataBr}</td>
-              <td class="py-2 pr-4">${g.local}</td>
-              <td class="py-2 pr-4"><span class="px-2 py-0.5 bg-slate-100 rounded-full text-xs">${g.tipo}</span></td>
-              <td class="py-2 pr-4 text-right font-medium">${formatarMoeda(g.valor)}</td>
-              <td class="py-2 text-right">
-                <button onclick="excluirGasto('${g.id}')" class="text-red-500 hover:underline text-xs">Excluir</button>
-              </td>
-            </tr>
-          `;
-        }).join('');
+        tbody.innerHTML = gastosFiltrados.map(g => `
+          <tr>
+            <td class="py-2 pr-4 whitespace-nowrap">${formatarDataHora(g.data)}</td>
+            <td class="py-2 pr-4">${g.local}</td>
+            <td class="py-2 pr-4"><span class="px-2 py-0.5 bg-slate-100 rounded-full text-xs">${g.tipo}</span></td>
+            <td class="py-2 pr-4 text-right font-medium">${formatarMoeda(g.valor)}</td>
+            <td class="py-2 text-right">
+              <button onclick="excluirGasto('${g.id}')" class="text-red-500 hover:underline text-xs">Excluir</button>
+            </td>
+          </tr>
+        `).join('');
       }
     }
 
@@ -301,10 +354,22 @@
       btn.disabled = true;
       btn.textContent = 'Salvando...';
 
+      const dataInput = document.getElementById('data').value;
+      const agora = new Date();
+      const dataHoje = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(agora);
+      const horaAtual = new Intl.DateTimeFormat('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).format(agora);
+
+      const dataComHora = dataInput === dataHoje ? `${dataInput} ${horaAtual}` : `${dataInput} 00:00`;
+
       const payload = {
         action: 'addGasto',
         ...credenciais,
-        data: document.getElementById('data').value,
+        data: dataComHora,
         valor: document.getElementById('valor').value,
         tipo: document.getElementById('tipo').value,
         local: document.getElementById('local').value.trim()
